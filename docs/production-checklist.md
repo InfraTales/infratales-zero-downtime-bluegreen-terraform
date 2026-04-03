@@ -1,30 +1,40 @@
 # Production Readiness Checklist
 
-## Security
-- [ ] **KMS Encryption**: Verified all EBS volumes are encrypted.
-- [ ] **Security Groups**: Verified no 0.0.0.0/0 on port 22.
-- [ ] **IAM Roles**: Verified least privilege for App Instance Profile.
-- [ ] **Secrets**: No hardcoded secrets in UserData or Terraform.
+Use this checklist before describing the repository as anything stronger than `Experimental`.
 
-## Reliability
-- [ ] **Multi-AZ**: ASG spans at least 2 Availability Zones.
-- [ ] **Health Checks**: ALB health check path `/health` returns 200 OK.
-- [ ] **Auto Scaling**: Scaling policies configured for CPU > 60%.
+## First-Run Verification
 
-## Observability
-- [ ] **Logs**: Application logs shipping to CloudWatch Logs.
-- [ ] **Alarms**: 5xx Error Rate alarm active.
-- [ ] **Dashboard**: Main dashboard created and visible.
+- [ ] `bash scripts/pre-deploy-check.sh`
+- [ ] `bash scripts/lint.sh`
+- [ ] `bash scripts/validate.sh`
+- [ ] `bash scripts/test.sh`
+- [ ] Terraform plan reviewed with the exact variables intended for deployment
 
-## Operations
-- [ ] **Tags**: All resources tagged with `Environment`, `Project`, `Owner`.
-- [ ] **Backup**: RDS automated backups enabled (if applicable).
-- [ ] **Runbook**: Rollback procedure tested in Staging.
+## Infrastructure Review
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+- [ ] Target group health check path matches the deployed application
+- [ ] Listener weights reflect the intended cutover state
+- [ ] `blue_capacity` and `green_capacity` match the deployment plan
+- [ ] The CodePipeline and CodeDeploy resources have been reviewed or disabled for the target environment
+- [ ] A remote state backend has been added if the stack will be shared across operators
+
+## Security Review
+
+- [ ] Public exposure on ALB port 80 is intentional
+- [ ] No SSH access has been added outside the repo review process
+- [ ] Instance profile permissions still match the deployed application needs
+- [ ] Secrets are supplied outside Terraform code and user data
+
+## Operational Review
+
+- [ ] Traffic-shift commands in [`docs/runbook.md`](runbook.md) have been rehearsed in a non-production account
+- [ ] Rollback inputs can be resolved from Terraform outputs
+- [ ] Alert routing has been added if the 5xx alarm should wake humans
+- [ ] Cost drivers have been reviewed for the intended runtime window
+
+## Public Release Review
+
+- [ ] README matches the current repository contents
+- [ ] License text, badge language, and contribution docs agree
+- [ ] Limitations and non-goals are still accurate
+- [ ] No docs describe resources or automation that the code does not provision

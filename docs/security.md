@@ -1,28 +1,30 @@
-# Security Model
+# Security Notes
 
-## Network Security
-- **VPC Isolation**: Application instances reside in private subnets with no public IP addresses.
-- **NAT Gateway**: Outbound internet access for patching/updates via NAT.
-- **Security Groups**:
-  - **ALB SG**: Allows Inbound 80/443 from 0.0.0.0/0.
-  - **App SG**: Allows Inbound 8080 only from ALB SG.
+This document describes what the current Terraform code actually provisions. It does not make broader security claims.
 
-## Data Protection
-- **Encryption at Rest**: All EBS volumes are encrypted using AWS KMS.
-- **Encryption in Transit**: TLS termination at the ALB.
+## Network Exposure
 
-## IAM & Access Control
-- **Least Privilege**: Instance profiles have minimal permissions (S3 read, CloudWatch write).
-- **No SSH**: SSH access is disabled. AWS Systems Manager Session Manager is used for debugging.
+- The ALB security group allows inbound HTTP on port 80 from `0.0.0.0/0`
+- Blue and green application security groups allow inbound port 8080 from the ALB security group only
+- Private subnets route outbound internet traffic through a single NAT gateway
 
-## Vulnerability Management
-- **AMI Hardening**: Use latest Amazon Linux 2023 AMIs.
-- **Inspector**: Automated vulnerability scanning enabled.
+## Instance Access
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+- EC2 instances receive the `AmazonSSMManagedInstanceCore` managed policy
+- No SSH ingress rules are created in Terraform
+- Session Manager is the intended access path if additional SSM setup exists in the target account
+
+## What Is Not Provisioned
+
+- TLS certificates or HTTPS listeners
+- WAF
+- security event forwarding
+- patch management automation
+- secrets retrieval logic
+- IAM boundaries beyond the minimal instance-profile and pipeline-role resources in the repo
+
+## Operational Warnings
+
+- User data installs packages directly at boot time. Review that behavior before using the repo in a tightly controlled environment.
+- The example `cicd` module creates IAM roles and deployment resources that should be reviewed before use in a shared account.
+- If you need stronger controls, extend the repo and document the resulting security posture explicitly.

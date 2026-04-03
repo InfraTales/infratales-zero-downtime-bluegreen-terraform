@@ -10,7 +10,7 @@ resource "aws_lb_target_group" "blue" {
   protocol = "HTTP"
   vpc_id   = var.vpc_id
   health_check {
-    path = "/health"
+    path    = "/health"
     matcher = "200"
   }
 }
@@ -21,7 +21,7 @@ resource "aws_lb_target_group" "green" {
   protocol = "HTTP"
   vpc_id   = var.vpc_id
   health_check {
-    path = "/health"
+    path    = "/health"
     matcher = "200"
   }
 }

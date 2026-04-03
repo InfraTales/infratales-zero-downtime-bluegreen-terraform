@@ -1,32 +1,31 @@
-# Observability Stack
+# Observability
 
-## Metrics (CloudWatch)
-- **Application**: Request Count, Latency, Error Rate.
-- **Infrastructure**: CPU, Memory, Disk I/O.
-- **ALB**: Target Response Time, 5xx Count, 4xx Count.
+## Provisioned By Terraform
 
-## Logs (CloudWatch Logs)
-- **Log Group**: `/aws/ec2/app-logs`
-- **Retention**: 30 Days.
-- **Filters**: Error patterns (`ERROR`, `Exception`, `Fatal`).
+- One CloudWatch dashboard named `BlueGreen-Dashboard`
+- One CloudWatch alarm named `High-5xx-Error-Rate`
 
-## Alarms
-| Alarm Name | Threshold | Action |
-|:---|:---|:---|
-| **HighErrorRate** | 5xx > 1% for 5 mins | SNS Alert + Auto Rollback |
-| **HighLatency** | p95 > 500ms for 5 mins | SNS Alert |
-| **HighCPU** | CPU > 80% for 5 mins | Scale Out |
+## What The Dashboard Shows
 
-## Dashboards
-- **Main Dashboard**: `App-Overview`
-  - Traffic Overview
-  - Error Rates
-  - Infrastructure Health
+The current dashboard includes a single ALB request count widget based on `AWS/ApplicationELB`.
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+## What The Alarm Does
+
+The alarm watches `HTTPCode_Target_5XX_Count` for the ALB. It is useful as a signal that something is wrong with the active target group.
+
+The current implementation does **not** wire the alarm to:
+
+- SNS notifications
+- CodeDeploy rollback
+- Auto Scaling actions
+
+## Logging Reality
+
+This repository provisions EC2 instances that boot Apache via user data. It does not configure:
+
+- CloudWatch Logs agents
+- structured application logs
+- trace collection
+- custom dashboards beyond the single ALB widget
+
+If you need richer observability, add it as a repo-local extension and document it explicitly.

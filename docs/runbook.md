@@ -1,45 +1,70 @@
-# Operational Runbook
+# Runbook
 
-## Deployment Procedure
-1. **Provision Green**: Apply Terraform to create the Green ASG.
-   ```bash
-   terraform apply -var="green_capacity=2"
-   ```
-2. **Health Check**: Verify Green instances are healthy.
-   ```bash
-   ./scripts/healthcheck.sh --target-group green
-   ```
-3. **Shift Traffic**: Gradually shift traffic.
-   ```bash
-   ./scripts/swap-traffic.sh --weight 10
-   # Monitor for 5 mins
-   ./scripts/swap-traffic.sh --weight 50
-   # Monitor for 5 mins
-   ./scripts/swap-traffic.sh --weight 100
-   ```
-4. **Decommission Blue**: Scale down Blue ASG.
-   ```bash
-   terraform apply -var="blue_capacity=0"
-   ```
+## Preconditions
 
-## Rollback Procedure
-If 5xx errors spike > 1%:
-1. **Immediate Revert**:
-   ```bash
-   ./scripts/rollback.sh
-   ```
-2. **Verify**: Check ALB metrics to ensure traffic is back to Blue.
-3. **Investigate**: Analyze Green instance logs.
+- The stack has been applied successfully from [`terraform/`](../terraform)
+- You can run the AWS CLI against the target account and region
+- You know whether the active environment is blue or green before starting a cutover
 
-## Monitoring Checks
-- **ALB Latency**: Should be < 100ms.
-- **HTTP 5xx**: Should be 0.
-- **CPU Utilization**: Should be < 60%.
+## Resolve The Current Outputs
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+Run these commands from the Terraform root:
+
+```bash
+cd terraform
+
+LISTENER_ARN=$(terraform output -raw listener_arn)
+BLUE_TG_ARN=$(terraform output -raw blue_target_group_arn)
+GREEN_TG_ARN=$(terraform output -raw green_target_group_arn)
+```
+
+## Bring Up Green Capacity
+
+```bash
+terraform apply \
+  -var='green_capacity=2' \
+  -var='traffic_distribution=100'
+```
+
+This keeps all traffic on blue while green instances come online.
+
+## Verify Green Health
+
+```bash
+./scripts/healthcheck.sh "$GREEN_TG_ARN"
+```
+
+If the target group is not healthy, stop here and inspect the EC2 bootstrap path before shifting traffic.
+
+## Shift Traffic Gradually
+
+```bash
+./scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 10
+./scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 50
+./scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 100
+```
+
+After each step, review:
+
+- target group health
+- ALB request count and 5xx metrics
+- instance-level application behavior
+
+## Roll Back
+
+```bash
+./scripts/rollback.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN"
+```
+
+Rollback is a manual operation in the current repository. The CloudWatch alarm does not execute this action automatically.
+
+## Scale Blue Down After A Successful Cutover
+
+```bash
+terraform apply \
+  -var='blue_capacity=0' \
+  -var='green_capacity=2' \
+  -var='traffic_distribution=0'
+```
+
+Adjust the final capacities to match the environment you intend to keep warm.

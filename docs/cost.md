@@ -1,26 +1,33 @@
-# Cost Analysis
+# Cost Notes
 
-## Monthly Estimate (US East 1)
+This repository does not include measured cost benchmarks. Any public cost claim should be derived from the AWS Pricing Calculator for the exact region, instance type, and traffic profile you intend to run.
 
-| Resource | Configuration | Monthly Cost ($) | Monthly Cost (₹) |
-|:---|:---|:---|:---|
-| **ALB** | 1 LCU | $22.00 | ₹1,800 |
-| **NAT Gateway** | 2 AZs | $64.00 | ₹5,300 |
-| **EC2 Instances** | 4x t3.medium | $116.00 | ₹9,600 |
-| **EBS Storage** | 4x 20GB gp3 | $8.00 | ₹660 |
-| **CloudWatch** | Logs & Alarms | $10.00 | ₹830 |
-| **Data Transfer** | 100 GB Out | $9.00 | ₹750 |
-| **Total** | | **~$229.00** | **~₹19,000** |
+## Primary Cost Drivers
 
-## Optimization Strategies
-1. **Spot Instances**: Use Spot instances for the Green environment during testing (save ~70%).
-2. **NAT Gateway**: Use a single NAT Gateway for non-prod environments (save $32/mo).
-3. **Instance Scheduling**: Scale down to 0 during off-hours for dev/test.
+| Component | Present In Code | Cost Impact |
+|---|---|---|
+| ALB | Yes | Fixed hourly cost plus LCU usage |
+| NAT Gateway | Yes | One of the largest always-on network costs in this repo |
+| EC2 Auto Scaling Groups | Yes | Directly affected by `instance_type`, `blue_capacity`, and `green_capacity` |
+| EBS root volumes | Yes | Scales with instance count |
+| CloudWatch alarm and dashboard | Yes | Low, but not zero |
+| CodePipeline and CodeDeploy | Yes | Additional operational cost if used |
+| Data transfer | Indirect | Depends on workload and ALB traffic patterns |
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+## Practical Cost Guidance
+
+- The cheapest safe validation path is to keep `green_capacity=0` until you are ready to exercise a cutover.
+- A long-lived green environment doubles the EC2 and EBS portion of the stack.
+- The single NAT gateway keeps the configuration simpler and cheaper than per-AZ NAT, but it remains a meaningful fixed monthly cost.
+- If you only need a lab or demo environment, shorten runtime and tear the stack down aggressively.
+
+## Before Publishing A Cost Claim
+
+Capture:
+
+- region
+- instance type
+- blue and green capacities
+- expected request volume
+- expected ALB data transfer
+- whether CodePipeline and CodeDeploy are enabled in the target environment
