@@ -1,22 +1,30 @@
-# Troubleshooting Guide
+# Troubleshooting
 
-| Symptom | Probable Cause | Fix |
-|:---|:---|:---|
-| **502 Bad Gateway** | App not running on port 8080 | Check UserData logs: `/var/log/cloud-init-output.log` |
-| **Health Check Fails** | Security Group blocking ALB | Allow Inbound 8080 from ALB SG in App SG |
-| **Instance Not Launching** | IAM Profile missing | Verify Instance Profile exists and is attached |
-| **Traffic Not Shifting** | Listener Rule priority | Check `aws elbv2 describe-rules` for conflicts |
-| **High Latency** | CPU Saturation | Check CloudWatch CPU metrics, scale out ASG |
+| Symptom | Likely Cause | What To Check |
+|---|---|---|
+| `terraform init` fails | Terraform syntax or module problems | Run `bash scripts/validate.sh` from the repo root |
+| ALB target group stays unhealthy | Apache did not start or the health path is wrong | Review EC2 user data logs and confirm `/health` returns success |
+| Traffic shift command fails | Wrong listener or target group ARN | Re-read outputs from `terraform output -raw ...` before running the script |
+| Rollback script fails | Missing AWS credentials or wrong region | Export `AWS_REGION` and confirm AWS CLI access |
+| Green instances never receive traffic | `traffic_distribution` still points fully at blue | Inspect listener weights and the last Terraform apply values |
 
-## Log Locations
-- **Application Logs**: `/var/log/app/application.log`
-- **Startup Logs**: `/var/log/cloud-init-output.log`
-- **Agent Logs**: `/var/log/amazon/ssm/amazon-ssm-agent.log`
+## Useful Commands
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+```bash
+# Root-level validation
+bash scripts/lint.sh
+bash scripts/validate.sh
+
+# Terraform outputs
+cd terraform
+terraform output
+
+# Target group health
+./scripts/healthcheck.sh "$GREEN_TG_ARN"
+```
+
+## Log Locations On The Instance
+
+- `/var/log/cloud-init-output.log`
+- Apache default logs under `/var/log/httpd/`
+- SSM agent logs under `/var/log/amazon/ssm/`

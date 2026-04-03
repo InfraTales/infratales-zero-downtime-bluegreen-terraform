@@ -1,4 +1,4 @@
-name: CI
+name: Reference CI
 
 on:
   push:
@@ -7,12 +7,12 @@ on:
     branches: [main, develop]
 
 jobs:
-  validate:
-    name: Validate Terraform
+  terraform:
+    name: Terraform Validate
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Terraform
@@ -21,83 +21,59 @@ jobs:
           terraform_version: "1.6.0"
 
       - name: Terraform Format Check
-        run: terraform fmt -check -recursive
-        continue-on-error: true
+        run: terraform fmt -check -recursive terraform
 
-      - name: Terraform Init
-        run: |
-          if [ -d "terraform" ]; then
-            cd terraform && terraform init -backend=false
-          elif [ -f "main.tf" ]; then
-            terraform init -backend=false
-          fi
+      - name: Terraform Init And Validate
+        run: bash scripts/validate.sh
 
-      - name: Terraform Validate
-        run: |
-          if [ -d "terraform" ]; then
-            cd terraform && terraform validate
-          elif [ -f "main.tf" ]; then
-            terraform validate
-          fi
-
-  security:
-    name: Security Scan
+  scripts:
+    name: Shell Script Lint
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run tfsec
-        uses: aquasecurity/tfsec-action@v1.0.3
-        continue-on-error: true
-        with:
-          soft_fail: true
+      - name: Install ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
 
-      - name: Run checkov
-        uses: bridgecrewio/checkov-action@v12
-        continue-on-error: true
+      - name: Lint Shell Scripts
+        run: shellcheck scripts/*.sh
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
-          directory: .
-          soft_fail: true
+          python-version: "3.11"
+
+      - name: Run Unit Tests
+        run: bash scripts/test.sh
 
   documentation:
-    name: Validate Documentation
+    name: Documentation Gates
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check required files
+      - name: Check Required Files
         run: |
-          echo "Checking required documentation..."
-          
-          # Check docs
-          for file in docs/cost.md docs/security.md docs/runbook.md docs/troubleshooting.md; do
-            if [ -f "$file" ]; then
-              echo "✅ $file exists"
-            else
-              echo "❌ $file missing"
-            fi
-          done
-          
-          # Check diagrams
-          for file in diagrams/architecture.mmd diagrams/sequence.mmd diagrams/dataflow.mmd; do
-            if [ -f "$file" ]; then
-              echo "✅ $file exists"
-            else
-              echo "❌ $file missing"
+          for file in README.md docs/architecture.md docs/cost.md docs/limitations.md docs/runbook.md docs/security.md docs/troubleshooting.md; do
+            if [ ! -f "$file" ]; then
+              echo "Missing required file: $file"
+              exit 1
             fi
           done
 
-      - name: Validate Mermaid diagrams
+      - name: Check Repo Declaration
         run: |
-          echo "Checking Mermaid diagram syntax..."
-          find diagrams -name "*.mmd" -type f | while read f; do
-            if head -1 "$f" | grep -q "^graph\|^sequenceDiagram\|^flowchart\|^classDiagram\|^stateDiagram\|^erDiagram\|^journey\|^gantt\|^pie\|^mindmap"; then
-              echo "✅ $f - valid"
-            else
-              echo "⚠️ $f - check syntax"
-            fi
-          done
+          grep -q "Repository Type:" README.md
+          grep -q "Status:" README.md

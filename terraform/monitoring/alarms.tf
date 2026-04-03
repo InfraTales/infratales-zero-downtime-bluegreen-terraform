@@ -8,7 +8,7 @@ resource "aws_cloudwatch_metric_alarm" "high_5xx" {
   statistic           = "Sum"
   threshold           = "10"
   alarm_description   = "This metric monitors high 5xx error rates"
-  
+
   dimensions = {
     LoadBalancer = var.alb_arn_suffix
   }

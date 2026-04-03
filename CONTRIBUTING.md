@@ -25,4 +25,4 @@ We welcome contributions! Please follow these guidelines:
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing, you agree that your contributions will be licensed under the repository's current declared license model.

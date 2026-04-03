@@ -10,7 +10,7 @@ resource "aws_autoscaling_group" "green" {
     id      = aws_launch_template.green.id
     version = "$Latest"
   }
-  
+
   tag {
     key                 = "Name"
     value               = "Green-Instance"

@@ -1,99 +1,120 @@
-# InfraTales | Zero-Downtime Deployments – Blue/Green on AWS (Terraform)
+# InfraTales | Blue/Green Deployments on AWS with Terraform
 
-**A production-grade Blue/Green deployment system on AWS using Terraform, ALB weighted routing, Auto Scaling, CloudWatch Alarms, and seamless rollback automation.**
+**Repository Type:** Production Reference Implementation
+**Status:** Experimental
+**License:** Source-available; see [LICENSE](LICENSE)
+**Last verified:** 2026-04-03
 
-![Architecture Diagram](diagrams/architecture.mmd)
+This repository contains a Terraform-based blue/green deployment baseline for AWS. It provisions a VPC, an internet-facing ALB with weighted forwarding, separate blue and green EC2 Auto Scaling Groups, a CloudWatch dashboard, one ALB 5xx alarm, and helper scripts for traffic shifts and rollback.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Terraform](https://img.shields.io/badge/Terraform-1.5+-purple.svg)](https://terraform.io)
-[![AWS](https://img.shields.io/badge/AWS-Production-orange.svg)](https://aws.amazon.com)
+It is intentionally narrower than many blue/green guides. The repo is useful as a public reference for ALB weighting, duplicated application pools, and manual cutover operations. It does not yet provide a complete application delivery system.
 
-## 🚀 Features
+## What Is Included
 
-- **Zero-Downtime Deployments**: Seamless traffic shifting using ALB weighted target groups.
-- **Automated Rollbacks**: CloudWatch alarms trigger instant rollback on 5xx errors or latency spikes.
-- **Immutable Infrastructure**: Fresh Auto Scaling Groups for every deployment (Blue/Green).
-- **Secure by Design**: Private subnets, encrypted volumes, least privilege IAM, security groups.
-- **Cost Optimized**: NAT Gateway sharing, spot instance support, auto-scaling policies.
-- **Observability**: Pre-configured CloudWatch dashboards, alarms, and log groups.
+- Terraform modules for networking, ALB, blue and green application pools, monitoring, and example CI/CD resources
+- Demo Apache user data for blue and green environments
+- Root scripts for prerequisite checks, linting, validation, cleanup, reporting, and unit tests
+- Operational helper scripts under [`terraform/scripts/`](terraform/scripts)
+- Architecture, security, runbook, troubleshooting, scaling, and limitations docs
 
-## 🏗️ Architecture
+## What Is Not Included
 
-This project deploys a complete Blue/Green architecture:
-1. **ALB Layer**: Public Application Load Balancer with weighted listeners.
-2. **Compute Layer**: Two Auto Scaling Groups (Blue & Green) in private subnets.
-3. **Data Layer**: Encrypted S3 buckets and DynamoDB tables (optional state).
-4. **Network Layer**: VPC with public/private isolation, NAT Gateway, and VPC Endpoints.
+- TLS certificates, Route53, WAF, remote state backend, or secrets management
+- Application build packaging or image promotion
+- Verified automatic rollback wiring from alarms to deployment actions
+- Database migrations, shared persistence, or multi-region failover
+- A CI-verified integration or Terratest deployment against a live AWS account
 
-## 🛠️ Quick Start
+## First-Run Verification
 
-### Prerequisites
-- Terraform v1.5+
-- AWS CLI v2
-- jq
+Run these commands from the repository root:
 
-### Deploy
 ```bash
-# 1. Initialize
+bash scripts/pre-deploy-check.sh
+bash scripts/lint.sh
+bash scripts/validate.sh
+bash scripts/test.sh
+```
+
+Verified locally for this review:
+
+- `terraform fmt -check -recursive`
+- `terraform init -backend=false`
+- `terraform validate`
+- `python3 -m unittest discover -s tests/unit`
+
+Not part of the verified path:
+
+- `tests/integration`
+- `tests/terratest`
+
+Those paths require additional tooling and, in the Terratest case, a live AWS account.
+
+## Planning And Deployment
+
+The validated Terraform root is [`terraform/`](terraform).
+
+```bash
 cd terraform
-terraform init
 
-# 2. Plan
-terraform plan -var-file="prod.tfvars"
+terraform plan \
+  -var='environment=prod' \
+  -var='blue_capacity=2' \
+  -var='green_capacity=0' \
+  -var='traffic_distribution=100'
 
-# 3. Apply (Blue Environment)
-terraform apply -var-file="prod.tfvars"
+terraform apply \
+  -var='environment=prod' \
+  -var='blue_capacity=2' \
+  -var='green_capacity=0' \
+  -var='traffic_distribution=100'
 ```
 
-### Blue/Green Swap
+The default configuration sends 100% of traffic to blue. To bring up green capacity and shift traffic, change `green_capacity` and `traffic_distribution`, then apply again.
+
+## Manual Traffic Shift Workflow
+
+After a successful apply:
+
 ```bash
-# Shift 10% traffic to Green
-./scripts/swap-traffic.sh --weight 10
+cd terraform
 
-# Shift 100% traffic to Green
-./scripts/swap-traffic.sh --weight 100
+LISTENER_ARN=$(terraform output -raw listener_arn)
+BLUE_TG_ARN=$(terraform output -raw blue_target_group_arn)
+GREEN_TG_ARN=$(terraform output -raw green_target_group_arn)
+
+./scripts/healthcheck.sh "$GREEN_TG_ARN"
+./scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 10
+./scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 100
 ```
 
-## 💰 Cost Estimation
+Rollback uses the same listener and target group ARNs:
 
-| Resource | Type | Monthly Cost (Est.) | Note |
-|:---|:---|:---|:---|
-| **ALB** | Application LB | $16.00 / ₹1,300 | Base price + LCU |
-| **NAT Gateway** | Managed NAT | $32.00 / ₹2,600 | 1 per AZ (optimizable) |
-| **EC2** | t3.medium | $29.00 / ₹2,400 | Per instance (spot cheaper) |
-| **CloudWatch** | Metrics/Logs | $5.00 / ₹400 | Alarms & Dashboard |
-| **Total** | | **~$82.00 / ₹6,700** | *Varies by traffic* |
+```bash
+cd terraform
+./scripts/rollback.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN"
+```
 
-## 🛡️ Security
+## Documentation
 
-- **Encryption**: KMS used for EBS, S3, and RDS.
-- **Network**: No public SSH access. Session Manager enabled.
-- **IAM**: Granular permissions for ASG and CodeDeploy.
+- [Architecture](docs/architecture.md)
+- [Cost Notes](docs/cost.md)
+- [Security Notes](docs/security.md)
+- [Runbook](docs/runbook.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Scaling Strategy](docs/scaling-strategy.md)
+- [Failure Modes](docs/failure-modes.md)
+- [Observability](docs/observability.md)
+- [Limitations And Non-Goals](docs/limitations.md)
 
-## 👤 Author
+## Contributing
 
-**Rahul Ladumor** - Founder of InfraTales
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- 🌐 Portfolio: [rahulladumor.in](https://www.rahulladumor.in)
-- ☁️ Blog: [acloudwithrahul.in](https://www.acloudwithrahul.in)
-- 💼 GitHub: [@rahulladumor](https://github.com/rahulladumor)
-- 🏢 Organization: [InfraTales](https://github.com/InfraTales)
-- 📧 Email: rahul.ladumor@infratales.com
-- 💬 LinkedIn: [linkedin.com/in/rahulladumor](https://www.linkedin.com/in/rahulladumor)
+## Security
 
-## 🤝 Contributing
+See [SECURITY.md](SECURITY.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+## License
 
----
-
-<div align="center">
-
-**Built with ❤️ by [InfraTales](https://github.com/InfraTales)**
-
-<a href="https://infratales.com">Website</a> •
-<a href="https://infratales.com/projects">Projects</a> •
-<a href="https://infratales.com/premium">Premium</a> •
-<a href="https://infratales.com/newsletter">Newsletter</a>
-
-</div>
+This repository uses the current InfraTales source-available license. It should not be described as MIT or Apache licensed unless the checked-in license changes.

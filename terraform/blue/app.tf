@@ -11,11 +11,11 @@ resource "aws_launch_template" "blue" {
   name_prefix   = "blue-lt-"
   image_id      = data.aws_ami.amazon_linux_2.id
   instance_type = var.instance_type
-  
+
   user_data = filebase64("${path.module}/user_data.sh")
 
   vpc_security_group_ids = [aws_security_group.app.id]
-  
+
   iam_instance_profile {
     name = aws_iam_instance_profile.app.name
   }
@@ -34,8 +34,8 @@ resource "aws_iam_role" "app" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
       Principal = { Service = "ec2.amazonaws.com" }
     }]
   })

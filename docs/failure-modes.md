@@ -1,16 +1,10 @@
-# Failure Mode Analysis
+# Failure Modes
 
-| Failure Scenario | Impact | Mitigation | Recovery |
-|:---|:---|:---|:---|
-| **AZ Failure** | 50% capacity loss | Multi-AZ ASG | ASG launches new instances in healthy AZs |
-| **Bad Deployment** | 5xx errors spike | Blue/Green Strategy | Auto-rollback via CloudWatch Alarm |
-| **Instance Crash** | Minimal (1 node) | ALB Health Check | ALB removes unhealthy node, ASG replaces it |
-| **Region Failure** | Total outage | Multi-Region DR (Optional) | Failover to DR region (RTO: 1hr) |
-
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+| Scenario | Current Behavior | What Helps | What Still Fails |
+|---|---|---|---|
+| Unhealthy green instances | ALB health checks keep traffic on healthy targets only | Keep `traffic_distribution=100` on blue until green is healthy | There is no automatic gate that prevents a bad manual traffic shift |
+| Bad release candidate on green | Manual rollback is possible through `terraform/scripts/rollback.sh` | Listener and target group outputs are exposed for rollback commands | CloudWatch alarms do not trigger a verified automated rollback action |
+| Single instance loss | ASG replaces instances according to desired capacity | ALB health checks and ASG replacement | Recovery time depends on EC2 boot and Apache startup |
+| NAT gateway outage | Private instances lose outbound internet access | None in the current design | Package updates and outbound calls fail until the NAT gateway is restored |
+| Region outage | Full service loss | None in this repository | No multi-region recovery path is implemented |
+| CodePipeline configuration drift | Apply can succeed but deployment flow may fail later | Manual review of the `cicd` module before use | The placeholder CodeCommit source settings are not environment-ready |

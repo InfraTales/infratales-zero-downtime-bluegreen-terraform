@@ -1,27 +1,26 @@
 # Scaling Strategy
 
-## Auto Scaling Configuration
-- **Metric**: Average CPU Utilization.
-- **Target Value**: 60%.
-- **Scale Out Cooldown**: 300 seconds.
-- **Scale In Cooldown**: 300 seconds.
+The current repo provisions Auto Scaling Groups, but it does **not** configure metric-based target tracking or scheduled scaling policies.
 
-## Capacity Planning
-| Environment | Min | Max | Desired | Instance Type |
-|:---|:---|:---|:---|:---|
-| **Dev** | 1 | 2 | 1 | t3.micro |
-| **Staging** | 2 | 4 | 2 | t3.small |
-| **Prod** | 4 | 10 | 4 | t3.medium |
+## What The Code Does Today
 
-## Predictive Scaling
-For predictable traffic patterns (e.g., 9 AM login spike), we use **Scheduled Actions**:
-- **Scale Out**: 8:30 AM (Min: 6)
-- **Scale In**: 8:00 PM (Min: 2)
+- `blue_capacity` sets the blue desired and minimum capacity
+- `green_capacity` sets the green desired and minimum capacity
+- each Auto Scaling Group sets `max_size = desired_capacity + 2`
 
----
-<div align="center">
-  <a href="https://infratales.com">Website</a> •
-  <a href="https://infratales.com/projects">Projects</a> •
-  <a href="https://infratales.com/newsletter">Newsletter</a> •
-  <a href="https://infratales.com/premium">Premium</a>
-</div>
+That means scaling in this repository is capacity-driven by Terraform variables, not by runtime metrics.
+
+## Operator Workflow
+
+- Increase `green_capacity` before a green deployment or cutover rehearsal
+- Keep `traffic_distribution=100` until the green target group is healthy
+- Reduce `blue_capacity` only after the cutover is complete and verified
+
+## If You Need Real Elasticity
+
+Add and document:
+
+- target tracking or step scaling policies
+- a policy for blue versus green warm capacity
+- alarm thresholds tied to user-visible behavior
+- cost limits for keeping both environments live
