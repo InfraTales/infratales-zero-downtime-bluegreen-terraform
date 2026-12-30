@@ -1,8 +1,28 @@
 # InfraTales | Zero-Downtime Deployments – Blue/Green on AWS (Terraform)
 
-**A production-grade Blue/Green deployment system on AWS using Terraform, ALB weighted routing, Auto Scaling, CloudWatch Alarms, and seamless rollback automation.**
+**A Blue/Green deployment reference architecture on AWS using Terraform, ALB weighted routing, Auto Scaling and CloudWatch alarms — designed to reduce deployment downtime. "Zero-downtime" is the design goal, not a guarantee, and rollback today is a manual script (see Limitations).**
 
-![Architecture Diagram](diagrams/architecture.mmd)
+```mermaid
+graph TD
+    User[User] -->|HTTPS| ALB[Application Load Balancer]
+    subgraph VPC
+        subgraph Public_Subnets
+            ALB
+            NAT[NAT Gateway]
+        end
+        subgraph Private_Subnets
+            ASG_Blue[Blue ASG / EC2 v1]
+            ASG_Green[Green ASG / EC2 v2]
+        end
+    end
+    ALB -->|weighted| ASG_Blue
+    ALB -->|weighted| ASG_Green
+    ASG_Blue --> NAT
+    ASG_Green --> NAT
+    CW[CloudWatch alarms] -.-> ALB
+```
+
+Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Terraform](https://img.shields.io/badge/Terraform-1.5+-purple.svg)](https://terraform.io)
@@ -10,8 +30,8 @@
 
 ## 🚀 Features
 
-- **Zero-Downtime Deployments**: Seamless traffic shifting using ALB weighted target groups.
-- **Automated Rollbacks**: CloudWatch alarms trigger instant rollback on 5xx errors or latency spikes.
+- **Weighted traffic shifting**: ALB target-group weights move traffic between Blue and Green in steps you control.
+- **Manual rollback**: a CloudWatch 5xx alarm exists, but it has **no alarm actions wired**, so it does not shift traffic back by itself — rollback is running `terraform/scripts/rollback.sh` (see Limitations).
 - **Immutable Infrastructure**: Fresh Auto Scaling Groups for every deployment (Blue/Green).
 - **Secure by Design**: Private subnets, encrypted volumes, least privilege IAM, security groups.
 - **Cost Optimized**: NAT Gateway sharing, spot instance support, auto-scaling policies.
@@ -47,14 +67,20 @@ terraform apply -var-file="prod.tfvars"
 
 ### Blue/Green Swap
 ```bash
-# Shift 10% traffic to Green
-./scripts/swap-traffic.sh --weight 10
+# Args: <listener-arn> <blue-target-group-arn> <green-target-group-arn> <green-weight>
+# Shift 10% of traffic to Green
+./terraform/scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 10
 
-# Shift 100% traffic to Green
-./scripts/swap-traffic.sh --weight 100
+# Shift 100% of traffic to Green
+./terraform/scripts/swap-traffic.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN" 100
+
+# Roll back to 100% Blue (manual)
+./terraform/scripts/rollback.sh "$LISTENER_ARN" "$BLUE_TG_ARN" "$GREEN_TG_ARN"
 ```
 
-## 💰 Cost Estimation
+## 💰 Cost Estimation (illustrative)
+
+Modelled estimate for illustration, not a measured bill — re-price for your Region, instance sizes and traffic before budgeting.
 
 | Resource | Type | Monthly Cost (Est.) | Note |
 |:---|:---|:---|:---|
@@ -63,6 +89,13 @@ terraform apply -var-file="prod.tfvars"
 | **EC2** | t3.medium | $29.00 / ₹2,400 | Per instance (spot cheaper) |
 | **CloudWatch** | Metrics/Logs | $5.00 / ₹400 | Alarms & Dashboard |
 | **Total** | | **~$82.00 / ₹6,700** | *Varies by traffic* |
+
+## ⚠️ Limitations (read before relying on this)
+
+- **Rollback is manual, not automated.** The CloudWatch high-5xx alarm in `terraform/monitoring/alarms.tf` defines no `alarm_actions`, so nothing shifts traffic back automatically. An operator must run `terraform/scripts/rollback.sh`. Wiring the alarm to SNS/Lambda that runs the rollback is the obvious next step, but it is not in this repo today.
+- **"Zero-downtime" is a goal, not a guarantee.** Weighted ALB shifts reduce deployment disruption, but connection draining, health-check timing, app warm-up and database/schema changes can still cause errors during a swap. Test with your workload.
+- **Tests are thin.** CI runs `terraform fmt`/`validate` plus security/doc checks; it does **not** run the Terratest suite (which would apply/destroy real AWS resources) and the Python unit test is a placeholder assertion. Treat deployment behaviour as unverified by CI.
+- Cost figures above are illustrative estimates, not measured bills.
 
 ## 🛡️ Security
 
@@ -74,7 +107,7 @@ terraform apply -var-file="prod.tfvars"
 
 **Rahul Ladumor** - Founder of InfraTales
 
-- 🌐 Portfolio: [rahulladumor.in](https://www.rahulladumor.in)
+- 🌐 Portfolio: [rahulladumor.com](https://rahulladumor.com)
 - ☁️ Blog: [acloudwithrahul.in](https://www.acloudwithrahul.in)
 - 💼 GitHub: [@rahulladumor](https://github.com/rahulladumor)
 - 🏢 Organization: [InfraTales](https://github.com/InfraTales)
